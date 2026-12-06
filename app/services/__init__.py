@@ -3,6 +3,7 @@ from app.services.task_service import (
     delete_task,
     get_all_tasks,
     get_task_by_id,
+    get_tasks_paginated,
     update_task,
 )
 
@@ -11,5 +12,6 @@ __all__ = [
     "delete_task",
     "get_all_tasks",
     "get_task_by_id",
+    "get_tasks_paginated",
     "update_task",
 ]
