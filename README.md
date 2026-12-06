@@ -7,10 +7,14 @@ A RESTful Task Management API built using Python, FastAPI, SQLAlchemy, SQLite, a
 - Create, retrieve, update, and delete tasks.
 - Manage task status: `pending`, `in_progress`, `completed`.
 - Manage task priority: `low`, `medium`, `high`.
-- Input validation using Pydantic (including non-blank title validation).
+- Pagination with configurable page size.
+- Filter tasks by status and priority.
+- Case-insensitive search by task title.
+- Combine pagination, filtering, and search.
+- Input validation using Pydantic and FastAPI.
 - SQLite database integration using SQLAlchemy 2.0.
-- Proper HTTP status codes and error handling (`201`, `200`, `204`, `404`, `422`).
-- Automated tests using Pytest and FastAPI `TestClient` with an isolated in-memory SQLite database.
+- Proper HTTP error handling.
+- Automated tests using Pytest and FastAPI `TestClient`.
 - Interactive API documentation using Swagger UI and ReDoc.
 
 ## Tech Stack
@@ -48,8 +52,8 @@ TaskManagement/
 │   └── test_tasks.py
 ├── .env.example
 ├── .gitignore
-├── requirements.txt
-└── README.md
+├── README.md
+└── requirements.txt
 ```
 
 ## Installation
@@ -57,7 +61,7 @@ TaskManagement/
 ### 1. Clone the repository
 
 ```powershell
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/Jinali1031/TaskManagement.git
 cd TaskManagement
 ```
 
@@ -109,14 +113,78 @@ After starting the application, open:
 | --- | --- | --- |
 | GET | `/health` | Service health check |
 | POST | `/tasks/` | Create a task |
-| GET | `/tasks/` | Retrieve all tasks |
-| GET | `/tasks/{task_id}` | Retrieve a task by ID |
-| PUT | `/tasks/{task_id}` | Update a task by ID |
-| DELETE | `/tasks/{task_id}` | Delete a task by ID |
+| GET | `/tasks/` | Retrieve tasks with pagination and filters |
+| GET | `/tasks/{task_id}` | Retrieve a task |
+| PUT | `/tasks/{task_id}` | Update a task |
+| DELETE | `/tasks/{task_id}` | Delete a task |
 
-## Example Request
+## Pagination, Filtering and Search
 
-Create a task (`POST /tasks/`):
+The `GET /tasks/` endpoint supports the following query parameters:
+
+| Parameter | Description | Default |
+| --- | --- | --- |
+| `page` | Page number (minimum 1) | `1` |
+| `page_size` | Tasks per page (1–100) | `10` |
+| `status` | Filter by task status (`pending`, `in_progress`, `completed`) | `None` |
+| `priority` | Filter by task priority (`low`, `medium`, `high`) | `None` |
+| `search` | Case-insensitive task title search (1–150 characters) | `None` |
+
+### Example Requests
+
+Retrieve the first page:
+
+```http
+GET /tasks/?page=1&page_size=10
+```
+
+Filter by status:
+
+```http
+GET /tasks/?status=pending
+```
+
+Filter by priority:
+
+```http
+GET /tasks/?priority=high
+```
+
+Search by title:
+
+```http
+GET /tasks/?search=meeting
+```
+
+Combine filters:
+
+```http
+GET /tasks/?status=pending&priority=high&search=meeting&page=1&page_size=5
+```
+
+### Example Paginated Response
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "title": "Prepare meeting report",
+      "description": "Prepare the weekly report",
+      "status": "pending",
+      "priority": "high",
+      "created_at": "2026-12-06T10:30:00",
+      "updated_at": "2026-12-06T10:30:00"
+    }
+  ],
+  "total": 25,
+  "page": 1,
+  "page_size": 10,
+  "total_pages": 3
+}
+```
+
+### Example Create Task Request
 
 ```json
 {
@@ -133,11 +201,17 @@ Create a task (`POST /tasks/`):
 pytest -v
 ```
 
-The test suite covers CRUD operations, Pydantic validation, partial updates, and 404 error handling against an isolated in-memory SQLite database.
-
 ## Test Results
 
-`11 passed` (`pytest -v`).
+19 automated tests passed, covering:
+
+- CRUD operations.
+- Request validation.
+- Pagination and page navigation.
+- Status and priority filtering.
+- Case-insensitive title search.
+- Combined filters.
+- Error handling and missing resources.
 
 ## License
 

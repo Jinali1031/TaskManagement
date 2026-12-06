@@ -1,14 +1,23 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models.task import Task
-from app.schemas.task import TaskCreate, TaskResponse, TaskUpdate
+from app.schemas.task import (
+    PaginatedTaskResponse,
+    TaskCreate,
+    TaskPriority,
+    TaskResponse,
+    TaskStatus,
+    TaskUpdate,
+)
 from app.services.task_service import (
     create_task,
     delete_task,
-    get_all_tasks,
     get_task_by_id,
+    get_tasks_paginated,
     update_task,
 )
 
@@ -45,12 +54,26 @@ def create_new_task(
 
 @router.get(
     "/",
-    response_model=list[TaskResponse],
-    summary="List all tasks",
+    response_model=PaginatedTaskResponse,
+    summary="List tasks with pagination, filtering, and search",
 )
-def list_tasks(db: Session = Depends(get_db)) -> list[Task]:
-    """Retrieve all tasks ordered from newest to oldest."""
-    return get_all_tasks(db=db)
+def list_tasks(
+    page: int = Query(default=1, ge=1, description="Page number (1-indexed)."),
+    page_size: int = Query(default=10, ge=1, le=100, description="Number of tasks per page (1-100)."),
+    status: TaskStatus | None = Query(default=None, description="Filter tasks by status."),
+    priority: TaskPriority | None = Query(default=None, description="Filter tasks by priority."),
+    search: str | None = Query(default=None, min_length=1, max_length=150, description="Case-insensitive title search."),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Retrieve a paginated list of tasks with optional filtering and title search."""
+    return get_tasks_paginated(
+        db=db,
+        page=page,
+        page_size=page_size,
+        status=status,
+        priority=priority,
+        search=search,
+    )
 
 
 @router.get(

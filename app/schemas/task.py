@@ -86,3 +86,13 @@ class TaskResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PaginatedTaskResponse(BaseModel):
+    """Schema for paginated task list responses with metadata."""
+
+    items: list[TaskResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int

@@ -51,20 +51,30 @@ def test_create_task_invalid_priority(client: TestClient) -> None:
 
 
 def test_list_tasks(client: TestClient) -> None:
-    """Listing tasks returns [] when empty and newest-first records once populated."""
+    """Listing tasks returns paginated metadata when empty and newest-first items when populated."""
     empty_response = client.get("/tasks/")
     assert empty_response.status_code == 200
-    assert empty_response.json() == []
+    assert empty_response.json() == {
+        "items": [],
+        "total": 0,
+        "page": 1,
+        "page_size": 10,
+        "total_pages": 0,
+    }
 
-    client.post("/tasks/", json={"title": "First task"})
-    client.post("/tasks/", json={"title": "Second task"})
+    client.post("/tasks/", json={"title": "Task 1"})
+    client.post("/tasks/", json={"title": "Task 2"})
 
     response = client.get("/tasks/")
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 2
-    assert data[0]["title"] == "Second task"
-    assert data[1]["title"] == "First task"
+    assert len(data["items"]) == 2
+    assert data["items"][0]["title"] == "Task 2"
+    assert data["items"][1]["title"] == "Task 1"
+    assert data["total"] == 2
+    assert data["page"] == 1
+    assert data["page_size"] == 10
+    assert data["total_pages"] == 1
 
 
 def test_retrieve_existing_task(client: TestClient) -> None:
@@ -162,3 +172,128 @@ def test_delete_missing_task(client: TestClient) -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Task not found"
+
+
+def test_task_pagination(client: TestClient) -> None:
+    """Pagination limits returned items and calculates total pages accurately."""
+    for i in range(1, 6):
+        client.post("/tasks/", json={"title": f"Task {i}"})
+
+    response = client.get("/tasks/?page=1&page_size=2")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 2
+    assert data["total"] == 5
+    assert data["page"] == 1
+    assert data["page_size"] == 2
+    assert data["total_pages"] == 3
+
+
+def test_task_second_page(client: TestClient) -> None:
+    """Requesting page 2 returns the next slice without duplicating page 1 items."""
+    for i in range(1, 6):
+        client.post("/tasks/", json={"title": f"Task {i}"})
+
+    page_1 = client.get("/tasks/?page=1&page_size=2").json()
+    response = client.get("/tasks/?page=2&page_size=2")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 2
+    assert data["page"] == 2
+    assert data["total"] == 5
+    assert data["total_pages"] == 3
+    page_1_ids = {item["id"] for item in page_1["items"]}
+    page_2_ids = {item["id"] for item in data["items"]}
+    assert page_1_ids.isdisjoint(page_2_ids)
+
+
+def test_filter_tasks_by_status(client: TestClient) -> None:
+    """Status query parameter filters returned tasks to matching status."""
+    client.post("/tasks/", json={"title": "Task 1", "status": "pending"})
+    client.post("/tasks/", json={"title": "Task 2", "status": "completed"})
+
+    response = client.get("/tasks/?status=pending")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["status"] == "pending"
+
+
+def test_filter_tasks_by_priority(client: TestClient) -> None:
+    """Priority query parameter filters returned tasks to matching priority."""
+    client.post("/tasks/", json={"title": "Task 1", "priority": "high"})
+    client.post("/tasks/", json={"title": "Task 2", "priority": "low"})
+
+    response = client.get("/tasks/?priority=high")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["priority"] == "high"
+
+
+def test_search_tasks_by_title(client: TestClient) -> None:
+    """Search query parameter matches task titles case-insensitively."""
+    client.post("/tasks/", json={"title": "Prepare meeting report"})
+    client.post("/tasks/", json={"title": "Learn Python"})
+
+    response = client.get("/tasks/?search=MEETING")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert "meeting" in data["items"][0]["title"].lower()
+
+
+def test_combined_task_filters(client: TestClient) -> None:
+    """Status, priority, search, and pagination combine cleanly in one query."""
+    client.post(
+        "/tasks/",
+        json={
+            "title": "Prepare meeting report",
+            "status": "pending",
+            "priority": "high",
+        },
+    )
+    client.post(
+        "/tasks/",
+        json={
+            "title": "Prepare meeting notes",
+            "status": "completed",
+            "priority": "high",
+        },
+    )
+    client.post(
+        "/tasks/",
+        json={
+            "title": "Learn Python",
+            "status": "pending",
+            "priority": "high",
+        },
+    )
+
+    response = client.get(
+        "/tasks/?status=pending&priority=high&search=meeting&page=1&page_size=5"
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["title"] == "Prepare meeting report"
+    assert data["items"][0]["status"] == "pending"
+    assert data["items"][0]["priority"] == "high"
+
+
+def test_invalid_pagination_parameters(client: TestClient) -> None:
+    """Out-of-range page or page_size values return HTTP 422."""
+    response = client.get("/tasks/?page=0")
+    assert response.status_code == 422
+
+    response = client.get("/tasks/?page_size=101")
+    assert response.status_code == 422
+
+
+def test_invalid_task_filters(client: TestClient) -> None:
+    """Unsupported status or priority filter values return HTTP 422."""
+    response = client.get("/tasks/?status=invalid")
+    assert response.status_code == 422
+
+    response = client.get("/tasks/?priority=urgent")
+    assert response.status_code == 422
